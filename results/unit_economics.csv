@@ -1,0 +1,5 @@
+scenario,cost_per_user_month,ai_share_of_net_revenue,within_10pct_budget,monthly_cost_for_base,breakeven_renewal_uplift_pp
+AI Data Guard (Pro),0.102,0.019077901430842602,True,532.746,0.34322632747829596
+AI Data Guard (Lite),0.0112,0.008384855443678972,True,58.4976,0.03723255721181336
+Daily AI Coach (Lite),0.153,0.025083907436848612,True,799.119,0.5183980483838179
+Daily AI Coach (Pro),1.35,0.166048401342519,False,7051.05,5.459839844697889
