@@ -2,7 +2,7 @@
 
 AI Data Guard is a background check of financial data quality. It runs after each bank sync and **before** the balance and AI Insights are shown to the user.
 
-Interactive demo: https://sites.google.com/view/pocket-ai-data-guard/full-page-embed
+Interactive demo: https://sites.google.com/view/pocketaidataguard/full-page-embed
 
 ## Pipeline: input → processing → output
 
