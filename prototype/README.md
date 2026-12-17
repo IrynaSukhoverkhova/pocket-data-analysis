@@ -1,51 +1,60 @@
 # AI Data Guard: prototype
 
-AI Data Guard is a background check of financial data quality. It runs after each bank sync and **before** the balance and AI Insights are shown to the user.
+AI Data Guard checks the quality of a user's financial data **before** they see it in Pocket. Code finds the problems, a cheap LLM (Lite) explains them to the user, and every number shown to the user is calculated by code, not by the model.
 
 Interactive demo: https://sites.google.com/view/pocketaidataguard/full-page-embed
 
-## Pipeline: input → processing → output
+## Why this feature
 
-| Stage | Component | What happens | Result |
-|---|---|---|---|
-| **1. Input** | Open Banking ingestion | Receives transaction batches, the sync status, and both the operation date and the import date | Queue of raw transactions, plus a flag for any sync gaps |
-| **2. Processing** | Rules + LLM (Pro) | **Rules:** an import lag over 48 hours or a sync error marks the data as incomplete. **LLM:** finds duplicates and checks categories, each with a confidence score | Clean transactions, hidden duplicates, corrected categories and a "ready for insights" status |
-| **3. Output** | Adaptive UI + AI Insights gate | A banner about delayed bank data and one-tap category confirmation. **AI insights are generated only on complete data** | Wrong insight amounts drop from 25–27% (incomplete data) toward 2–4% (complete data) |
+Analysis of the Pocket dataset (355 paid users, 342 AI insights) showed:
 
-**Guardrail.** At confidence ≥ 0.92 the system fixes the data automatically. At 0.70–0.91 it never changes data silently and asks the user to confirm in one tap.
+- The team's finding "AI Insights users renew 10 pp more often" is a correlation, not an effect: users who opened Insights in their first 10 days renew no more often (66.7% vs 72.4%), and after controlling for data quality the effect is not significant (p = 0.16).
+- The main retention problem is unreliable bank data: 32% of paid users had a sync failure or a duplicate, and they renew 26 pp less often (53% vs 79%).
+- 29 of 82 cancellations are data-related (price: 16), and all 95 support tickets are about data.
+- On incomplete data 54% of AI insights show a wrong amount (4% on complete data).
 
-## Test cases on real Pocket data
+## Pipeline: input -> processing -> output
 
-### Case 1: complete, clean data (baseline)
-**User U0002** (DE, bank connected, renewed).
+| Stage | What happens | Cost |
+| --- | --- | --- |
+| 1. Input | Transactions for the 14-day window (amount, merchant, category, operation date, import date), sync_failed events, the user's category corrections | - |
+| 2. Rules (code) | Duplicate: same merchant and amount within one day. Sync gap: a sync_failed event in the window. Category: the merchant's dominant category (75%+ of its transactions) differs from the assigned one. Amount: code recalculates the window total | $0 |
+| 3. LLM (Lite) | Called only when a rule finds something. Gets the findings and up to 20 transactions, returns JSON: a short message and one action per finding | ~$0.0011 per call |
+| 4. Validator | Every number in an AI Insights text is checked against the code's calculation and replaced if it differs | $0 |
+| 5. Output | A card with a one-tap action (merge duplicate / reconnect bank / change category). On incomplete data Insights show "at least $X" instead of an exact amount | - |
 
-- **Input.** Sync status OK. Transactions over the last 14 days: E00027 (Metro ticket, $11.17), E00028 (Bolt, $34.20), E00029 (Mall Shop, $26.18). Every transaction was imported on the day it happened.
-- **Processing.**
-  - Import lag is 0 days.
-  - No duplicates were found by merchant, amount and date ±1 day.
-  - Category confidence is 0.99.
-  - Result: `data_completeness = complete`.
-- **Output.** Nothing changes in the UI. AI Insights are allowed, and insight I0002 ($71.55 for 14 days) is correct. The user gave 👍 and renewed.
+**The feature never changes data on its own.** The user confirms every fix and can undo it.
 
-### Case 2: sync failure + duplicate (incomplete data)
-**User U0006** (PL, bank connected, cancelled with reason `missing_transactions`).
+## Test cases (real Pocket data)
 
-- **Input.** Sync failures on 24.08 and 27.08. Zalando $19.23 (E00078) happened on 25.08 but was imported only on 04.09. A duplicate of it (E00080) was imported too.
-- **Processing:**
-  - **On 28.08:** a sync gap longer than 48 hours is found, so `data_completeness = incomplete`.
-  - **On 04.09:** E00080 exactly matches E00078 (same merchant, amount and date), so it is classified as a duplicate with confidence 0.98.
-- **Output:**
-  - **On 28.08:** a banner says "Your bank is delaying transactions for 24–27.08". Insight **I0005 is blocked**: it would have shown $46.07 while the real spend was $83.26 (−45%).
-  - **On 04.09:** the duplicate is hidden automatically and can be restored in one tap.
+| Case | Data problem | Insight showed | Actual | What Data Guard does |
+| --- | --- | --- | --- | --- |
+| U0002 / I0002 | None (control) | $71.55 | $71.55 | Checks pass, no LLM call |
+| U0048 / I0043 | Carrefour $53.42 imported twice | $106.84 | $53.42 | Asks to merge the duplicate, holds the insight |
+| U0018 / I0022 | Sync gap: a $44.63 purchase arrived 11 days late | $45.56 | $90.19 | "At least $45.56" + reconnect bank |
+| U0006 / I0005 | Sync gap, then a duplicate after reconnect | $46.07 | $83.26 | Reconnect -> missing transactions arrive -> finds the Zalando duplicate |
+| U0255 / I0215 | Groceries (Carrefour, Auchan) recorded as Shopping | $37.76 | $21.05* | Suggests "Groceries", the "Shopping up" insight is not shown |
+| U0004 / I0004 | Complete data, model error | $41.47 | $31.90 | Validator replaces the number |
 
-### Case 3: delayed import + uncertain category (gray zone)
-**User U0014** (UK, bank connected, cancelled).
+\* After the user's own correction of Auchan; with Carrefour also moved to Groceries, Shopping = $0.
 
-- **Input.** Transactions from 23.07 were imported on 01–04.08, a delay of 9–12 days. Zalando $78.10 (E00177) was categorised as *Shopping*, and the user changed it to *Dining*.
-- **Processing.**
-  - The delayed import is detected, so `data_completeness = incomplete`.
-  - The category for E00177 has confidence 0.78, which falls in the gray zone. The system does not change it and prepares a one-tap question instead.
-- **Output.**
-  - A banner warns that July data is still being updated.
-  - A one-tap prompt asks the user to confirm the category of E00177.
-  - Insight **I0017 is postponed** until the sync completes: it would have shown $151.39 instead of $207.77, and the user gave it 👎.
+## Unit economics
+
+| Option | AI cost per paid user / month | Share of AI budget (incl. current Insights) | Renewal uplift needed to pay back |
+| --- | --- | --- | --- |
+| **Data Guard (Lite)** | **$0.0032** | **7.4%** | **+0.01 pp** |
+| Daily AI Coach (Lite) | $0.153 | 25% | +0.42 pp |
+| Daily AI Coach (Pro) | $1.35 | 166% (over budget) | +4.4 pp |
+
+Assumptions: ~3 calls per paid user per month (the data shows 1.23 problem days per user per month), 2,000 input + 250 output tokens per call. Full formulas are in the "Unit economics" tab of the case spreadsheet.
+
+**Why Lite, not Pro:** Pro makes fewer amount errors (2% vs 4%), but here all amounts are calculated by code, so paying ~9x more brings no benefit.
+
+## How to test the effect
+
+A/B test on new paid users with a connected bank, 50/50 at the first payment. Primary metric: first renewal. Guardrails: share of rejected suggestions (false positives) under 20%, notification opt-outs, AI cost within budget. MDE of 3 pp at a 71% baseline needs about 3,500 users per group.
+
+## Limitations
+
+- 400 users in the dataset, so confidence intervals are wide; the data is synthetic.
+- The expected effect (about +2 pp) is a hypothesis for the A/B test, not a forecast.
