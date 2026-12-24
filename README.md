@@ -9,13 +9,14 @@ IT School 2027 case study. **Pocket** is a B2C personal-finance app: bank import
 3. Which AI feature should come first?
 
 > Data is synthetic: 400 users who signed up 1 Jul – 10 Aug 2026, 5,633 app events and 342 AI insights.
+>
+> **Interactive dashboard (Tableau Public):** [Pocket: retention and data quality](https://public.tableau.com/app/profile/iryna.sukhoverkhova/viz/Pocket/PocketAIInsights)
 
 ---
 
-## Key findings
-
-### 1. "AI Insights increase retention": not confirmed
-| | Paid users | First renewal |
+# Key findings
+1. "AI Insights increase retention": not confirmed
+| Paid users | First renewal |
 |---|---|---|
 | Did not open AI Insights | 161 | 65.2% |
 | Opened AI Insights | 194 | 75.8% |
