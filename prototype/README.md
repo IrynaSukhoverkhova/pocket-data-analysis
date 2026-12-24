@@ -4,6 +4,8 @@ AI Data Guard checks the quality of a user's financial data **before** they see 
 
 Interactive demo: https://sites.google.com/view/pocketaidataguard/full-page-embed
 
+Dashboard with the analysis (Tableau Public): https://public.tableau.com/app/profile/iryna.sukhoverkhova/viz/Pocket/PocketAIInsights
+
 ## Why this feature
 
 Analysis of the Pocket dataset (355 paid users, 342 AI insights) showed:
